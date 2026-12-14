@@ -830,7 +830,7 @@
                 }
               }
             },
-            "description": "The Django admin does this when you add a product. Here it goes straight to payment-manager; the Kafka consumer mirrors the product into Django on its first sale."
+            "description": "The Django admin does this when you add a product. Here it goes straight to payment-manager; the payment event consumer mirrors the product into Django on its first sale."
           },
           "event": [
             {

@@ -136,9 +136,9 @@ PAYMENT_MANAGER_SERVICE_TOKEN = env('PAYMENT_MANAGER_SERVICE_TOKEN')
 if len(PAYMENT_MANAGER_SERVICE_TOKEN.encode()) < 32:
     raise ImproperlyConfigured('PAYMENT_MANAGER_SERVICE_TOKEN must be at least 32 bytes (payment-manager requirement).')
 
-KAFKA_BROKERS = env.list('KAFKA_BROKERS', default=['localhost:9094'])
-KAFKA_PAYMENT_STATUS_TOPIC = env('KAFKA_PAYMENT_STATUS_TOPIC', default='payment.status-changed')
-KAFKA_CONSUMER_GROUP = env('KAFKA_CONSUMER_GROUP', default='kflaner-back')
+NATS_URL = env('NATS_URL', default='nats://localhost:4222')
+NATS_PAYMENT_STATUS_SUBJECT = env('NATS_PAYMENT_STATUS_SUBJECT', default='payment.status-changed')
+NATS_CONSUMER_DURABLE = env('NATS_CONSUMER_DURABLE', default='kflaner-back')
 
 LOGGING = {
     'version': 1,

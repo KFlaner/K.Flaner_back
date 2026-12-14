@@ -1,51 +1,54 @@
+import asyncio
 import logging
 from typing import Any
 
-from confluent_kafka import Consumer, KafkaException, Message
+import nats
+from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.db import close_old_connections
+from nats.errors import TimeoutError as FetchTimeout
 
 from kflaner.controllers.payment_events import handle_payment_message
 
 logger = logging.getLogger(__name__)
 
-POLL_TIMEOUT_SECONDS = 1.0
+FETCH_TIMEOUT_SECONDS = 1.0
 
 
 class PaymentEventConsumer:
     def __init__(self) -> None:
-        self._consumer = Consumer(
-            {
-                "bootstrap.servers": ",".join(settings.KAFKA_BROKERS),
-                "group.id": settings.KAFKA_CONSUMER_GROUP,
-                "enable.auto.commit": False,
-                "auto.offset.reset": "earliest",
-            }
-        )
         self._running = False
 
     def run(self) -> None:
         self._running = True
-        self._consumer.subscribe([settings.KAFKA_PAYMENT_STATUS_TOPIC])
-        logger.info("Consuming %s as group %s.", settings.KAFKA_PAYMENT_STATUS_TOPIC, settings.KAFKA_CONSUMER_GROUP)
-        try:
-            while self._running:
-                self._consume_next()
-        finally:
-            self._consumer.close()
+        asyncio.run(self._consume())
 
     def stop(self, *_signal_args: Any) -> None:
         self._running = False
 
-    def _consume_next(self) -> None:
-        message = self._consumer.poll(POLL_TIMEOUT_SECONDS)
-        if message is None:
-            return
-        if message.error():
-            raise KafkaException(message.error())
-        self._process(message)
-        self._consumer.commit(message=message, asynchronous=False)
+    async def _consume(self) -> None:
+        connection = await nats.connect(settings.NATS_URL, name="kflaner-back", max_reconnect_attempts=-1)
+        try:
+            # Durable pull consumer: JetStream remembers what was acked, so a restart resumes where it stopped.
+            subscription = await connection.jetstream().pull_subscribe(
+                settings.NATS_PAYMENT_STATUS_SUBJECT,
+                durable=settings.NATS_CONSUMER_DURABLE,
+            )
+            logger.info("Consuming %s as %s.", settings.NATS_PAYMENT_STATUS_SUBJECT, settings.NATS_CONSUMER_DURABLE)
+            while self._running:
+                await self._consume_next(subscription)
+        finally:
+            await connection.drain()
 
-    def _process(self, message: Message) -> None:
+    async def _consume_next(self, subscription: Any) -> None:
+        try:
+            messages = await subscription.fetch(1, timeout=FETCH_TIMEOUT_SECONDS)
+        except FetchTimeout:
+            return
+        for message in messages:
+            await sync_to_async(self._process)(message.data)
+            await message.ack()
+
+    def _process(self, raw: bytes) -> None:
         close_old_connections()
-        handle_payment_message(message.value())
+        handle_payment_message(raw)
