@@ -1,0 +1,29 @@
+name: test
+
+on:
+  pull_request:
+  workflow_call:
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SECRET_KEY: test
+      JWT_SECRET: test-secret-test-secret-test-secret
+      PAYMENT_MANAGER_SERVICE_TOKEN: test-token-test-token-test-token
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - run: pytest
